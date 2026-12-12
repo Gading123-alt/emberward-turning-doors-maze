@@ -1,290 +1,110 @@
-import { COLS, ROWS, cellKey } from './maze-gen.js';
-import { tideRowAt } from './tide.js';
-
-// Layout: HUD strip on top, the chamber large on the left, and a
-// right rail with the filling map, keys, tide gauge and objective.
-// Everything is drawn big enough to read at thumbnail size.
-export const VIEW = { width: 1280, height: 720, hud: 74 };
-const BOARD = { x: 26, y: 92, cell: 40 };
-BOARD.w = COLS * BOARD.cell;
-BOARD.h = ROWS * BOARD.cell;
-const RAIL_X = BOARD.x + BOARD.w + 24;
-
-function roundRect(ctx, x, y, w, h, r) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
-}
-
-function cellCenter(x, y) {
-  return [BOARD.x + (x + 0.5) * BOARD.cell, BOARD.y + (y + 0.5) * BOARD.cell];
-}
-
-export function boardCellAt(px, py) {
-  const x = Math.floor((px - BOARD.x) / BOARD.cell);
-  const y = Math.floor((py - BOARD.y) / BOARD.cell);
-  if (x < 0 || y < 0 || x >= COLS || y >= ROWS) return null;
-  return [x, y];
-}
-
-function drawHud(ctx, state) {
-  ctx.fillStyle = '#062636';
-  ctx.fillRect(0, 0, VIEW.width, VIEW.hud);
-  ctx.fillStyle = '#ffd977';
-  ctx.font = 'bold 40px Georgia, serif';
-  ctx.textAlign = 'left';
-  ctx.fillText('TIDEWARDEN', 26, 50);
-  ctx.fillStyle = '#cfe8f5';
-  ctx.font = 'bold 30px Georgia, serif';
-  const mins = Math.floor(state.elapsed / 60);
-  const secs = Math.floor(state.elapsed % 60).toString().padStart(2, '0');
-  ctx.fillText('TIME ' + mins + ':' + secs, 430, 50);
-  ctx.fillText('STEPS ' + state.steps, 700, 50);
-  ctx.fillText('CHAMBER ' + (state.chamberIndex + 1) + '/5', 950, 50);
-}
-
-function drawFloorAndTide(ctx, state, now) {
-  const tideRow = tideRowAt(state.elapsed, state.chamberIndex);
-  for (let y = 0; y < ROWS; y++) {
-    for (let x = 0; x < COLS; x++) {
-      const px = BOARD.x + x * BOARD.cell;
-      const py = BOARD.y + y * BOARD.cell;
-      const seen = state.seen.has(cellKey(x, y));
-      ctx.fillStyle = seen ? ((x + y) % 2 ? '#0d3a4d' : '#0a3142') : '#051c28';
-      ctx.fillRect(px, py, BOARD.cell, BOARD.cell);
-      if (y >= tideRow) {
-        const depth = Math.min(3, y - tideRow + 1);
-        ctx.fillStyle = 'rgba(24, 144, 196,' + (0.35 + depth * 0.18) + ')';
-        ctx.fillRect(px, py, BOARD.cell, BOARD.cell);
-        ctx.strokeStyle = 'rgba(190, 240, 255, 0.75)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        const wave = Math.sin(now * 3 + x * 1.3) * 3;
-        ctx.moveTo(px + 3, py + 10 + wave);
-        ctx.quadraticCurveTo(px + BOARD.cell / 2, py + 4 + wave,
-          px + BOARD.cell - 3, py + 10 + wave);
-        ctx.stroke();
-      }
-    }
-  }
-  // Player trail: the route you actually ran, glowing behind you.
-  ctx.strokeStyle = 'rgba(255, 217, 119, 0.55)';
-  ctx.lineWidth = 5;
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  state.trail.forEach(([x, y], i) => {
-    const [cx, cy] = cellCenter(x, y);
-    if (i === 0) ctx.moveTo(cx, cy); else ctx.lineTo(cx, cy);
-  });
-  ctx.stroke();
-}
-
-function drawWalls(ctx, state) {
-  ctx.strokeStyle = '#d7e6ee';
-  ctx.lineWidth = 7;
-  ctx.lineCap = 'round';
-  ctx.shadowColor = 'rgba(120, 210, 255, 0.55)';
-  ctx.shadowBlur = 6;
-  for (const wall of state.chamber.walls) {
-    const [a, b] = wall.split('|');
-    const [ax, ay] = a.split(',').map(Number);
-    const [bx, by] = b.split(',').map(Number);
-    ctx.beginPath();
-    if (ax === bx) {
-      const y = BOARD.y + Math.max(ay, by) * BOARD.cell;
-      ctx.moveTo(BOARD.x + ax * BOARD.cell, y);
-      ctx.lineTo(BOARD.x + (ax + 1) * BOARD.cell, y);
+// render.js — lantern-lit maze, rising flood, wardens, filling minimap.
+'use strict';
+function drawBoard(ctx, state, t) {
+  const T = TUNING.tile, theme = CHAMBERS[state.chamber - 1];
+  const W = TUNING.cols * T, H = TUNING.rows * T;
+  ctx.fillStyle = '#04101c'; ctx.fillRect(0, 0, 900, 640);
+  const ox = (900 - W) / 2, oy = 6;
+  for (let y = 0; y < TUNING.rows; y++) for (let x = 0; x < TUNING.cols; x++) {
+    const px = ox + x * T, py = oy + y * T;
+    const seen = state.seen.has(y * TUNING.cols + x);
+    if (state.wall[y][x]) {
+      const g = ctx.createLinearGradient(px, py, px, py + T);
+      g.addColorStop(0, theme.wallTop); g.addColorStop(1, theme.wall);
+      ctx.fillStyle = seen ? g : '#0a2436';
+      ctx.fillRect(px + 1, py + 1, T - 2, T - 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fillRect(px + 1, py + 1, T - 2, 5);
+      ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.strokeRect(px + 4.5, py + 10.5, T - 9, 9);
     } else {
-      const x = BOARD.x + Math.max(ax, bx) * BOARD.cell;
-      ctx.moveTo(x, BOARD.y + ay * BOARD.cell);
-      ctx.lineTo(x, BOARD.y + (ay + 1) * BOARD.cell);
-    }
-    ctx.stroke();
-  }
-  ctx.shadowBlur = 0;
-  ctx.strokeStyle = '#ffd977';
-  ctx.lineWidth = 9;
-  ctx.strokeRect(BOARD.x, BOARD.y, BOARD.w, BOARD.h);
-}
-
-function drawKey(ctx, x, y, now, scale) {
-  const [cx, cy] = cellCenter(x, y);
-  const bob = Math.sin(now * 4 + x) * 3;
-  ctx.save();
-  ctx.translate(cx, cy + bob);
-  ctx.scale(scale, scale);
-  ctx.shadowColor = '#ffd977';
-  ctx.shadowBlur = 18;
-  ctx.strokeStyle = '#ffd977';
-  ctx.fillStyle = '#ffd977';
-  ctx.lineWidth = 6;
-  ctx.beginPath();
-  ctx.arc(-8, 0, 8, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(16, 0);
-  ctx.stroke();
-  ctx.fillRect(10, 0, 5, 9);
-  ctx.fillRect(16, 0, 5, 12);
-  ctx.restore();
-}
-
-function drawExit(ctx, state, now) {
-  const [ex, ey] = state.chamber.exit;
-  const px = BOARD.x + ex * BOARD.cell;
-  const py = BOARD.y + ey * BOARD.cell;
-  const openGate = state.keysHeld >= 3;
-  const pulse = 0.65 + Math.sin(now * 5) * 0.25;
-  ctx.save();
-  ctx.shadowColor = openGate ? '#7dff9a' : '#ff9a5c';
-  ctx.shadowBlur = 26;
-  ctx.fillStyle = openGate ? 'rgba(46, 204, 113,' + pulse + ')' : 'rgba(231, 126, 34, 0.9)';
-  roundRect(ctx, px + 3, py + 3, BOARD.cell - 6, BOARD.cell - 6, 8);
-  ctx.fill();
-  ctx.restore();
-  ctx.fillStyle = '#062636';
-  ctx.font = 'bold 15px Georgia, serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(openGate ? 'EXIT' : 'LOCK', px + BOARD.cell / 2, py + 25);
-}
-
-function drawRunner(ctx, state, now) {
-  const [cx, cy] = cellCenter(state.player.x, state.player.y);
-  const bounce = Math.abs(Math.sin(now * 10)) * 4;
-  ctx.save();
-  ctx.translate(cx, cy - bounce);
-  ctx.shadowColor = '#ffd977';
-  ctx.shadowBlur = 20;
-  ctx.fillStyle = '#ffd977';
-  ctx.beginPath();
-  ctx.arc(0, -6, 11, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#e4572e';
-  roundRect(ctx, -10, 3, 20, 15, 6);
-  ctx.fill();
-  ctx.fillStyle = '#062636';
-  ctx.beginPath();
-  ctx.arc(-4, -8, 2.2, 0, Math.PI * 2);
-  ctx.arc(4, -8, 2.2, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
-function drawWarden(ctx, warden, now) {
-  const [cx, cy] = cellCenter(warden.x, warden.y);
-  ctx.save();
-  ctx.translate(cx, cy + Math.sin(now * 6 + warden.x) * 2);
-  ctx.shadowColor = '#ff4d6d';
-  ctx.shadowBlur = 22;
-  ctx.fillStyle = '#5b1030';
-  ctx.beginPath();
-  ctx.arc(0, 0, 16, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = '#ff4d6d';
-  ctx.lineWidth = 3;
-  ctx.stroke();
-  ctx.fillStyle = '#ff4d6d';
-  ctx.beginPath();
-  ctx.arc(-6, -3, 3.4, 0, Math.PI * 2);
-  ctx.arc(6, -3, 3.4, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = '#ffd977';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(-12, -13);
-  ctx.lineTo(-18, -24);
-  ctx.moveTo(12, -13);
-  ctx.lineTo(18, -24);
-  ctx.stroke();
-  ctx.restore();
-}
-
-function drawRail(ctx, state) {
-  const railW = VIEW.width - RAIL_X - 22;
-  ctx.fillStyle = '#062636';
-  roundRect(ctx, RAIL_X, BOARD.y, railW, BOARD.h, 14);
-  ctx.fill();
-  ctx.strokeStyle = '#1d5b78';
-  ctx.lineWidth = 3;
-  ctx.stroke();
-  ctx.fillStyle = '#ffd977';
-  ctx.font = 'bold 25px Georgia, serif';
-  ctx.textAlign = 'left';
-  ctx.fillText('MAP FILLS AS YOU RUN', RAIL_X + 16, BOARD.y + 36);
-  const mapCell = Math.floor((railW - 32) / COLS);
-  const mapX = RAIL_X + 16;
-  const mapY = BOARD.y + 52;
-  for (let y = 0; y < ROWS; y++) {
-    for (let x = 0; x < COLS; x++) {
-      const seen = state.seen.has(cellKey(x, y));
-      ctx.fillStyle = seen ? '#2ea6c4' : '#0a3142';
-      if (x === state.chamber.exit[0] && y === state.chamber.exit[1]) {
-        ctx.fillStyle = state.keysHeld >= 3 ? '#7dff9a' : '#ff9a5c';
-      }
-      if (x === state.player.x && y === state.player.y) ctx.fillStyle = '#ffd977';
-      ctx.fillRect(mapX + x * mapCell, mapY + y * mapCell, mapCell - 1, mapCell - 1);
+      ctx.fillStyle = seen ? theme.floor : '#071826';
+      ctx.fillRect(px, py, T, T);
+      ctx.fillStyle = 'rgba(255,255,255,0.05)';
+      if ((x + y) % 2 === 0) ctx.fillRect(px, py, T, T);
     }
   }
-  const explored = Math.round(100 * state.seen.size / (COLS * ROWS));
-  let ly = mapY + ROWS * mapCell + 42;
-  ctx.fillStyle = '#cfe8f5';
-  ctx.font = 'bold 27px Georgia, serif';
-  ctx.fillText('EXPLORED ' + explored + '%', RAIL_X + 16, ly);
-  ly += 48;
-  ctx.fillStyle = '#ffd977';
-  ctx.fillText('BRASS KEYS  ' + state.keysHeld + ' / 3', RAIL_X + 16, ly);
-  ly += 50;
-  ctx.fillStyle = '#9fd3e8';
-  ctx.font = 'bold 23px Georgia, serif';
-  const lines = state.keysHeld >= 3
-    ? ['GATE OPEN!', 'Run to the green', 'EXIT before the', 'tide takes all.']
-    : ['Find 3 brass keys', 'in far dead ends.', 'Wardens hunt by', 'shortest path: a', 'catch costs +10s.'];
-  for (const line of lines) {
-    ctx.fillText(line, RAIL_X + 16, ly);
-    ly += 29;
+  // The flood: translucent water with a moving wave crest per row.
+  for (let y = state.floodRow; y < TUNING.rows; y++) {
+    const py = oy + y * T;
+    ctx.fillStyle = 'rgba(38,140,220,0.42)';
+    ctx.fillRect(ox, py, W, T);
+    ctx.fillStyle = 'rgba(160,225,255,0.75)';
+    for (let x = 0; x < TUNING.cols; x++) {
+      const wave = Math.sin(t / 260 + x * 1.3 + y) * 3;
+      ctx.beginPath(); ctx.arc(ox + x * T + T / 2, py + 4 + wave, 7, Math.PI, 0); ctx.fill();
+    }
   }
-  ly += 8;
-  ctx.fillStyle = '#ff9a5c';
-  ctx.font = 'bold 24px Georgia, serif';
-  ctx.fillText(state.message, RAIL_X + 16, ly);
-}
-
-function drawParticles(ctx, state) {
-  for (const p of state.particles) {
-    ctx.globalAlpha = Math.max(0, p.life);
-    ctx.fillStyle = p.color;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-    ctx.fill();
+  // Wet footprints of the trail.
+  ctx.fillStyle = 'rgba(160,225,255,0.55)';
+  state.trail.forEach(([x, y], i) => {
+    ctx.globalAlpha = 0.12 + 0.5 * (i / Math.max(1, state.trail.length));
+    ctx.beginPath(); ctx.ellipse(ox + x * T + T / 2, oy + y * T + T / 2 + 6, 6, 3, 0, 0, 7); ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+  // Brass keys, bobbing and glowing.
+  for (const [kx, ky] of state.keys) {
+    const cx = ox + kx * T + T / 2, cy = oy + ky * T + T / 2 + Math.sin(t / 300 + kx) * 3;
+    const glow = ctx.createRadialGradient(cx, cy, 2, cx, cy, 26);
+    glow.addColorStop(0, 'rgba(255,217,122,0.85)'); glow.addColorStop(1, 'rgba(255,217,122,0)');
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(cx, cy, 26, 0, 7); ctx.fill();
+    ctx.font = '24px serif'; ctx.textAlign = 'center'; ctx.fillText('🗝', cx, cy + 8);
+  }
+  // The floating EXIT door.
+  const [ex, ey] = state.exit;
+  const dx = ox + ex * T, dy = oy + ey * T + Math.sin(t / 420) * 3 - 4;
+  const doorGlow = ctx.createRadialGradient(dx + T / 2, dy + T / 2, 4, dx + T / 2, dy + T / 2, 52);
+  doorGlow.addColorStop(0, 'rgba(120,255,170,0.9)'); doorGlow.addColorStop(1, 'rgba(120,255,170,0)');
+  ctx.fillStyle = doorGlow; ctx.beginPath(); ctx.arc(dx + T / 2, dy + T / 2, 52, 0, 7); ctx.fill();
+  ctx.fillStyle = '#14532d'; ctx.fillRect(dx + 3, dy - 8, T - 6, T + 12);
+  ctx.strokeStyle = '#ffd97a'; ctx.lineWidth = 3; ctx.strokeRect(dx + 3, dy - 8, T - 6, T + 12);
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 13px Georgia'; ctx.textAlign = 'center';
+  ctx.fillText('EXIT', dx + T / 2, dy + 12);
+  ctx.font = '16px serif'; ctx.fillText(state.keysHeld >= TUNING.keysNeeded ? '🔓' : '🔒', dx + T / 2, dy + 30);
+  // Wardens: hooded shapes with two white eyes.
+  for (const w of state.wardens) {
+    const cx = ox + w.x * T + T / 2, cy = oy + w.y * T + T / 2 + Math.sin(t / 240 + w.x) * 2;
+    ctx.fillStyle = '#1b1030';
+    ctx.beginPath(); ctx.moveTo(cx, cy - 16); ctx.quadraticCurveTo(cx + 15, cy + 2, cx + 11, cy + 16);
+    ctx.lineTo(cx - 11, cy + 16); ctx.quadraticCurveTo(cx - 15, cy + 2, cx, cy - 16); ctx.fill();
+    ctx.strokeStyle = '#8a6bff'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(cx - 5, cy - 3, 3, 0, 7); ctx.arc(cx + 5, cy - 3, 3, 0, 7); ctx.fill();
+    ctx.fillStyle = '#ff3355';
+    ctx.beginPath(); ctx.arc(cx - 5, cy - 3, 1.4, 0, 7); ctx.arc(cx + 5, cy - 3, 1.4, 0, 7); ctx.fill();
+  }
+  // The lantern runner.
+  const p = state.player;
+  const pcx = ox + p.x * T + T / 2, pcy = oy + p.y * T + T / 2;
+  const lamp = ctx.createRadialGradient(pcx, pcy, 4, pcx, pcy, 95);
+  lamp.addColorStop(0, 'rgba(255,220,140,0.55)'); lamp.addColorStop(1, 'rgba(255,220,140,0)');
+  ctx.fillStyle = lamp; ctx.beginPath(); ctx.arc(pcx, pcy, 95, 0, 7); ctx.fill();
+  ctx.font = '27px serif'; ctx.textAlign = 'center';
+  ctx.fillText('🧭', pcx - 13, pcy - 10);
+  ctx.fillStyle = '#ffcf5e'; ctx.beginPath(); ctx.arc(pcx, pcy, 12, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#7a4b12'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.fillStyle = '#332200'; ctx.font = 'bold 13px Georgia'; ctx.fillText('YOU', pcx, pcy + 4);
+  // Particles.
+  for (const pt of state.particles) {
+    ctx.globalAlpha = Math.max(0, pt.life);
+    ctx.fillStyle = pt.color;
+    ctx.beginPath(); ctx.arc(ox + pt.x * T + T / 2, oy + pt.y * T + T / 2, 3.4, 0, 7); ctx.fill();
   }
   ctx.globalAlpha = 1;
+  ctx.fillStyle = theme.accent; ctx.font = 'bold 17px Georgia'; ctx.textAlign = 'left';
+  ctx.fillText('🏛 ' + theme.name + '   ·   seed ' + state.seed, ox + 4, oy + H + 24);
 }
-
-export function drawGame(ctx, state, now) {
-  ctx.fillStyle = '#04121d';
-  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
-  drawHud(ctx, state);
-  drawFloorAndTide(ctx, state, now);
-  drawExit(ctx, state, now);
-  state.chamber.keys.forEach(([x, y], i) => {
-    if (!state.keysTaken.has(i)) drawKey(ctx, x, y, now, 1);
-  });
-  drawWalls(ctx, state);
-  for (const warden of state.wardens) drawWarden(ctx, warden, now);
-  drawRunner(ctx, state, now);
-  drawParticles(ctx, state);
-  drawRail(ctx, state);
-  if (state.banner) {
-    ctx.fillStyle = 'rgba(4, 18, 29, 0.72)';
-    ctx.fillRect(0, 300, VIEW.width, 120);
-    ctx.fillStyle = '#ffd977';
-    ctx.font = 'bold 54px Georgia, serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(state.banner, VIEW.width / 2, 378);
+function drawMinimap(ctx, state) {
+  const cw = 272 / TUNING.cols, ch = 196 / TUNING.rows;
+  ctx.fillStyle = '#04101c'; ctx.fillRect(0, 0, 272, 196);
+  for (let y = 0; y < TUNING.rows; y++) for (let x = 0; x < TUNING.cols; x++) {
+    if (!state.seen.has(y * TUNING.cols + x)) continue;
+    ctx.fillStyle = state.wall[y][x] ? '#2e6b8f' : (y >= state.floodRow ? '#268cdc' : '#123047');
+    ctx.fillRect(x * cw, y * ch, cw - 0.5, ch - 0.5);
   }
+  ctx.fillStyle = '#ffd97a';
+  for (const [kx, ky] of state.keys) ctx.fillRect(kx * cw - 1, ky * ch - 1, cw + 2, ch + 2);
+  ctx.fillStyle = '#4dff88'; ctx.fillRect(state.exit[0] * cw - 2, state.exit[1] * ch - 2, cw + 4, ch + 4);
+  ctx.fillStyle = '#ff3355';
+  for (const w of state.wardens) ctx.beginPath(), ctx.arc(w.x * cw + cw / 2, w.y * ch + ch / 2, 3.4, 0, 7), ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.arc(state.player.x * cw + cw / 2, state.player.y * ch + ch / 2, 4.4, 0, 7); ctx.fill();
 }

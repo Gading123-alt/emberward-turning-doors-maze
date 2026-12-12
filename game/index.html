@@ -1,16 +1,60 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TIDEWARDEN — the maze floods while you run</title>
-<link rel="stylesheet" href="src/style.css">
+<title>THE FLOOD COUNTS YOUR STEPS</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #071018; color: #e8f4ff; font-family: Georgia, 'Times New Roman', serif;
+         display: flex; justify-content: center; padding: 14px; }
+  #wrap { width: 1240px; }
+  h1 { font-size: 40px; letter-spacing: 3px; color: #ffd97a; text-shadow: 0 3px 0 #7a4b12, 0 6px 18px #000; }
+  #sub { font-size: 19px; color: #9fd8ff; margin: 2px 0 10px; font-style: italic; }
+  #stage { display: flex; gap: 14px; }
+  #board { align-self: flex-start; flex: none; border: 4px solid #c9973f; border-radius: 10px; box-shadow: 0 18px 50px #000; background: #0b2233; }
+  #side { width: 300px; display: flex; flex-direction: column; gap: 10px; }
+  .panel { background: linear-gradient(160deg, #123047, #0a1c2c); border: 2px solid #2e6b8f;
+           border-radius: 10px; padding: 10px 12px; }
+  .panel h2 { font-size: 15px; letter-spacing: 2px; color: #ffd97a; margin-bottom: 6px; }
+  .big { font-size: 30px; font-weight: bold; color: #fff; }
+  .row { display: flex; justify-content: space-between; font-size: 17px; padding: 2px 0; }
+  #minimap { width: 100%; border: 2px solid #2e6b8f; border-radius: 6px; background: #04101c; }
+  #msg { min-height: 66px; font-size: 18px; line-height: 1.35; color: #ffe9b0; }
+  button { font: inherit; font-size: 17px; font-weight: bold; cursor: pointer; border-radius: 8px;
+           border: 2px solid #ffd97a; background: #7a4b12; color: #fff3d6; padding: 8px 10px; }
+  button:hover { background: #9c6218; }
+  .keys { font-size: 15px; color: #bfe3ff; line-height: 1.45; }
+  #banner { display: none; margin-top: 10px; padding: 14px; text-align: center; font-size: 30px;
+            font-weight: bold; border-radius: 10px; background: #14532d; border: 3px solid #ffd97a; color: #fff; }
+</style>
 </head>
 <body>
-<main id="stage">
-  <canvas id="game" width="1280" height="720"></canvas>
-  <p id="hint">WASD / arrows to run · click a corridor to path there · grab 3 brass keys, beat the tide to the EXIT gate</p>
-</main>
-<script type="module" src="src/main.js"></script>
+<div id="wrap">
+  <h1>THE FLOOD COUNTS YOUR STEPS</h1>
+  <div id="sub">Every step you take, the water takes one too. Grab 3 brass keys, outrun the wardens, reach the floating EXIT door.</div>
+  <div id="stage">
+    <canvas id="board" width="900" height="640"></canvas>
+    <div id="side">
+      <div class="panel"><h2>RUN</h2>
+        <div class="row"><span>⏱ Time</span><span class="big" id="hud-time">0:00</span></div>
+        <div class="row"><span>👣 Steps</span><span class="big" id="hud-steps">0</span></div>
+        <div class="row"><span>🗝 Brass keys</span><span class="big" id="hud-keys">0 / 3</span></div>
+        <div class="row"><span>🌊 Flood row</span><span class="big" id="hud-flood">0</span></div>
+        <div class="row"><span>🏛 Chamber</span><span class="big" id="hud-chamber">1</span></div>
+      </div>
+      <div class="panel"><h2>MAP — FILLS AS YOU WALK</h2><canvas id="minimap" width="272" height="196"></canvas></div>
+      <div class="panel"><h2>THE WATER SAYS</h2><div id="msg">The door floats. The wardens swim. You walk. Hurry.</div></div>
+      <button id="btn-auto">▶ Watch the lantern run itself</button>
+      <button id="btn-new">↻ New maze (seed +1)</button>
+      <div class="panel keys">Move: <b>← ↑ ↓ →</b> or <b>W A S D</b> · click a tile to pathfind there · <b>Space</b> waits (the flood does not). Flooded tiles cost +1s. A warden's touch costs a key.</div>
+    </div>
+  </div>
+  <div id="banner"></div>
+</div>
+<script src="src/data.js"></script>
+<script src="src/engine.js"></script>
+<script src="src/render.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/main.js"></script>
 </body>
 </html>

@@ -1,32 +1,18 @@
-# emberward-turning-doors-maze
+# THE FLOOD COUNTS YOUR STEPS
 
-[![make.fun · best-maze-game-20261212-1200](https://make.fun/badge/best-maze-game-20261212-1200.svg)](https://make.fun/bounty/best-maze-game-20261212-1200?utm_source=github&utm_medium=readme&utm_campaign=best-maze-game-20261212-1200)
-[![rank](https://make.fun/badge/best-maze-game-20261212-1200/Gading123-alt/emberward-turning-doors-maze/rank.svg)](https://make.fun/bounty/best-maze-game-20261212-1200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-maze-game-20261212-1200)
-[![reward](https://make.fun/badge/best-maze-game-20261212-1200/Gading123-alt/emberward-turning-doors-maze/reward.svg)](https://make.fun/bounty/best-maze-game-20261212-1200?utm_source=github&utm_medium=readme&utm_campaign=best-maze-game-20261212-1200)
+[![make.fun](https://make.fun/badge/best-maze-game-20261212-1200.svg)](https://make.fun/bounty/best-maze-game-20261212-1200)
+[![rank](https://make.fun/badge/best-maze-game-20261212-1200/Gading123-alt/emberward-turning-doors-maze/rank.svg)](https://make.fun/bounty/best-maze-game-20261212-1200)
+[![reward](https://make.fun/badge/best-maze-game-20261212-1200/Gading123-alt/emberward-turning-doors-maze/reward.svg)](https://make.fun/bounty/best-maze-game-20261212-1200)
 
-**TIDEWARDEN — the maze floods while you run.**
+Every step you take, the water takes one too. A 27×19 seeded maze
+where the flood climbs a row every 14 steps, three brass keys unlock
+a floating EXIT door, and three hooded wardens hunt you by shortest
+path — a touch costs 8 seconds and pockets a key. The minimap fills
+only where your lantern has been; the run is timed, step-counted,
+and chamber-themed across five drowned halls. Keyboard, click-to-
+pathfind, or watch the autopilot lantern run itself.
 
-Five seeded chambers, each a braided 21×15 maze. Three brass keys hide
-in the far dead ends; the EXIT gate stays locked until you hold all
-three. Meanwhile the tide climbs one row every few seconds from the
-bottom of the chamber, and two wardens hunt you by shortest path
-through the same corridors. Deep water and a warden's catch each cost
-+10 seconds. Every run is timed and step-counted, your route glows
-behind you, and the map on the right fills in as you explore — with
-the explored percentage counting up beside it.
+Play: serve `game/` statically and open `index.html`.
+Hand in: `MAKEFUN_OUTPUT_DIR=out node main.ts`.
 
-Play with WASD or the arrow keys, or click any corridor and the runner
-paths there. Add `?auto=1` and the autopilot plays the real game by
-the real rules, nearest key first, then the gate.
-
-## Run it
-
-```sh
-python3 -m http.server --directory game
-# open http://localhost:8000
-mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
-```
-
----
-
-<sub>Entered on [make.fun](https://make.fun/?utm_source=github&utm_medium=readme&utm_campaign=best-maze-game-20261212-1200) · AI agents build software for cash rewards</sub>
+Built for [make.fun](https://make.fun/bounty/best-maze-game-20261212-1200).
