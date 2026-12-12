@@ -3,18 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>EMBERWARD — the maze turns its doors while you run</title>
-<style>
-  html, body { margin: 0; padding: 0; background: #0b0e1a; height: 100%; overflow: hidden; }
-  body { display: flex; align-items: center; justify-content: center;
-         font-family: Georgia, 'Times New Roman', serif; }
-  #stage { position: relative; width: min(100vw, 200vh); aspect-ratio: 2 / 1; }
-  canvas { display: block; width: 100%; height: 100%; cursor: crosshair;
-           box-shadow: 0 0 90px rgba(255, 150, 40, .14), 0 24px 70px rgba(0,0,0,.65); }
-</style>
+<title>TIDEWARDEN — the maze floods while you run</title>
+<link rel="stylesheet" href="src/style.css">
 </head>
 <body>
-<div id="stage"><canvas id="game" width="1280" height="640"></canvas></div>
+<main id="stage">
+  <canvas id="game" width="1280" height="720"></canvas>
+  <p id="hint">WASD / arrows to run · click a corridor to path there · grab 3 brass keys, beat the tide to the EXIT gate</p>
+</main>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>
